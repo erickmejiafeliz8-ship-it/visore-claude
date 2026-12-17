@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Visore Claude</title>
+<meta name="claude:search" content="Videochiamata dal telefono con un assistente: pannelli olografici azzurri con grafici, anelli e indicatori galleggiano sopra la fotocamera. Si cambiano gli argomenti come slide con un gesto della mano o uno swipe, si tocca pizzicando pollice e indice, si modifica a voce o con una tastiera virtuale, e nello spazio Crea si aggiungono nuovi argomenti. Simile a un HUD fantascientifico o a un assistente olografico da film.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--h:#5fd8ff;--h2:rgba(95,216,255,.45);--h3:rgba(95,216,255,.14);--warm:#ffb347;--ink:#e6f8ff;--soft:#8fb8c9;--bg:rgba(3,16,26,.66)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#02070c;color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+.hud{font-family:Rajdhani,Inter,sans-serif}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;filter:saturate(.85) contrast(1.05)}
+#cam.mirror{transform:scaleX(-1)}
+#room{position:fixed;inset:0;z-index:0;background:radial-gradient(90% 60% at 50% 35%,#0b3346 0%,#05141f 55%,#01060a 100%)}
+#room::after{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(95,216,255,.18) 1px,transparent 1.5px) 0 0/26px 26px;mask-image:radial-gradient(70% 60% at 50% 45%,#000,transparent)}
+#tint{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,20,32,.55));}
+#tint::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(95,216,255,.05) 0 1px,transparent 1px 4px)}
+.corner{position:fixed;z-index:3;width:34px;height:34px;border:2px solid var(--h);pointer-events:none;opacity:.8}
+.c1{top:calc(env(safe-area-inset-top) + 8px);left:8px;border-right:0;border-bottom:0}
+.c2{top:calc(env(safe-area-inset-top) + 8px);right:8px;border-left:0;border-bottom:0}
+.c3{bottom:calc(env(safe-area-inset-bottom) + 8px);left:8px;border-right:0;border-top:0}
+.c4{bottom:calc(env(safe-area-inset-bottom) + 8px);right:8px;border-left:0;border-top:0}
+#world{position:fixed;inset:0;z-index:2;perspective:900px}
+.topic{position:absolute;left:50%;top:50%;width:min(88vw,440px);transform-style:preserve-3d;will-change:transform,opacity}
+.panel{position:relative;background:var(--bg);border:1px solid var(--h2);clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:inset 0 0 40px rgba(95,216,255,.08)}
+.panel::before{content:"";position:absolute;top:0;left:18px;width:90px;height:3px;background:var(--c)}
+.phead{display:flex;align-items:baseline;gap:10px;padding:14px 16px 4px;cursor:grab}
+.grip{align-self:center;width:12px;height:18px;flex:none;background:radial-gradient(circle,var(--h) 1.4px,transparent 1.8px) 0 0/6px 6px;opacity:.7}
+.phead h2{margin:0;font:700 26px/1 Rajdhani,sans-serif;flex:1;color:#fff;letter-spacing:.02em}
+.phead small{font:600 13px Rajdhani,sans-serif;color:var(--c)}
+.viz{padding:0 10px}
+.viz svg{display:block;width:100%;height:auto;overflow:visible}
+.viz .note{font-size:11px;color:var(--soft);text-align:end;padding:0 6px}
+.items{list-style:none;margin:0;padding:4px 10px 10px;max-height:30vh;overflow:hidden}
+.item{display:flex;gap:10px;align-items:flex-start;padding:7px 10px;min-height:44px;border-left:2px solid transparent}
+.item b{font:600 17px/1.2 Rajdhani,sans-serif;display:block;color:#fff}
+.item span{font-size:12.5px;color:var(--soft)}
+.item i{flex:none;width:9px;height:9px;margin-top:5px;transform:rotate(45deg);border:1.5px solid var(--c)}
+.item.done i{background:var(--c)}
+.item.done b{text-decoration:line-through;color:var(--soft)}
+.item.sel{background:var(--h3);border-left-color:var(--h);box-shadow:inset 0 0 18px rgba(95,216,255,.25)}
+.side{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px}
+.chip{border:1px solid var(--h2);color:var(--h);padding:7px 11px;font:600 14px Rajdhani,sans-serif;white-space:nowrap;min-height:38px;display:flex;align-items:center;background:rgba(95,216,255,.06);clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.side.r .chip{color:var(--c);border-color:color-mix(in srgb,var(--c) 55%,transparent)}
+@media(min-width:900px){.topic{width:440px}.side{position:absolute;top:60px;flex-direction:column;padding:0}.side.l{right:calc(100% + 10px);align-items:flex-end}.side.r{left:calc(100% + 10px)}.panel{clip-path:none}.items{max-height:40vh}}
+.spin{transform-origin:center;transform-box:fill-box;animation:spin 14s linear infinite}
+.spin.rev{animation-direction:reverse;animation-duration:22s}
+@keyframes spin{to{transform:rotate(360deg)}}
+.draw{stroke-dasharray:600;stroke-dashoffset:600;animation:draw 1.6s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.blink{animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+#top{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:22px;right:16px;gap:8px;z-index:5;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#call{white-space:nowrap;font:600 13px Rajdhani,sans-serif;color:var(--h);display:flex;gap:6px;align-items:center}
+#call::before{content:"";width:8px;height:8px;border-radius:50%;background:#ff4d4d;animation:blink 1.2s infinite}
+#mid{display:flex;flex-direction:column;align-items:center;gap:2px}
+#title{font:700 18px Rajdhani,sans-serif;color:#fff;letter-spacing:.04em;padding:3px 14px;border:1px solid var(--h2);background:rgba(3,16,26,.6);clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,10px 100%,0 50%)}
+#idx{font:600 12px Rajdhani,sans-serif;color:var(--h)}
+#dots{display:flex;pointer-events:auto}
+#dots button{width:22px;height:24px;border:0;background:none;padding:0;display:grid;place-items:center}
+#dots button::after{content:"";width:6px;height:6px;transform:rotate(45deg);border:1px solid var(--h)}
+#dots button.on::after{background:var(--h);box-shadow:0 0 8px var(--h)}
+#core{width:58px;text-align:center;pointer-events:none;flex:none}
+#core svg{width:52px;height:52px;display:block;margin:0 auto}
+#core small{font:600 12px Rajdhani,sans-serif;color:var(--h);display:block;margin-top:-2px}
+#core .orb{transition:r .15s}
+#core.talk .orb{animation:pulse .5s ease-in-out infinite alternate}
+@keyframes pulse{from{r:11}to{r:17}}
+#clock{font:700 15px Rajdhani,sans-serif;color:#fff}
+#left{display:flex;flex-direction:column;gap:2px;padding-top:4px;flex:none}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px 14px calc(env(safe-area-inset-bottom) + 14px);display:flex;flex-direction:column;gap:8px;background:linear-gradient(transparent,rgba(1,8,14,.8))}
+#heard{font:600 15px Rajdhani,sans-serif;text-align:center;min-height:20px;color:var(--h)}
+#wave{display:flex;justify-content:center;gap:3px;height:16px;align-items:center}
+#wave i{width:3px;height:3px;background:var(--h);transition:height .1s}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{flex:none;height:46px;padding:0 15px;border:1px solid var(--h2);background:rgba(3,16,26,.75);color:var(--h);font:700 15px Rajdhani,sans-serif;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.btn.on{background:var(--h);color:#02121c}
+#cmd{flex:1;height:46px;border:1px solid var(--h2);background:rgba(3,16,26,.75);color:#fff;font-size:16px;padding:0 14px;border-radius:0;outline-color:var(--h)}
+#cmd::placeholder{color:var(--soft)}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);z-index:7;background:rgba(3,16,26,.9);border:1px solid var(--h);color:#fff;padding:9px 16px;font:600 15px Rajdhani,sans-serif;max-width:78vw;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast.on{opacity:1}
+#kb{position:fixed;left:0;right:0;bottom:0;z-index:8;padding:10px 6px calc(env(safe-area-inset-bottom) + 10px);background:rgba(2,12,20,.9);border-top:1px solid var(--h2);display:none}
+#kb.on{display:block}
+#kbtext{margin:0 6px 8px;padding:10px 14px;border:1px solid var(--h);color:#fff;min-height:44px;font:600 19px Rajdhani,sans-serif}
+.krow{display:flex;justify-content:center;gap:5px;margin-bottom:5px}
+.key{flex:1;max-width:46px;height:46px;border:1px solid var(--h2);color:var(--h);display:grid;place-items:center;font:700 18px Rajdhani,sans-serif;background:rgba(95,216,255,.05)}
+.key.w{max-width:none;flex:2.2;font-size:15px}
+#cursor{position:fixed;z-index:20;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;display:none}
+#cursor svg{width:100%;height:100%}
+#cursor.pinch .rc{fill:var(--h)}
+#start{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 30%,#072636,#01070b 70%)}
+#start>div{max-width:420px;width:100%}
+#start svg{width:150px;height:150px;display:block;margin:0 auto 6px}
+#start h1{font:700 42px/1 Rajdhani,sans-serif;margin:0 0 8px;text-align:center;color:#fff}
+#start p{color:var(--soft);margin:0 0 14px;text-align:center}
+#start ul{margin:0 0 18px;padding-left:18px;color:#bfe3f1;font-size:15px}
+#start .btn{width:100%;margin-bottom:10px;height:52px;font-size:17px}
+#go{background:var(--h);color:#02121c}
+#code,#ckey{width:100%;height:50px;margin-bottom:10px;border:1px solid var(--h2);background:rgba(3,16,26,.8);color:#fff;font-size:16px;padding:0 14px}
+.wall .topic{left:0;top:0;transform-origin:0 0}
+#zoomc{position:fixed;right:10px;z-index:6;display:flex;flex-direction:column;gap:6px;top:50%;transform:translateY(-50%)}
+#zoomc button{width:44px;height:44px;border:1px solid var(--h2);background:rgba(3,16,26,.75);color:var(--h);font:700 20px Rajdhani,sans-serif;padding:0}
+#zoomc button.s{font-size:12px}
+@media(prefers-reduced-motion:reduce){.spin,.blink,.draw,#call::before,#core.talk .orb{animation:none!important}.draw{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted hidden></video>
+<div id="room"></div>
+<div id="tint"></div>
+<div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div><div class="corner c4"></div>
+<div id="world"></div>
+<div id="top">
+  <div id="left"><div id="call">IN CHIAMATA <span id="timer">00:00</span></div><div id="clock">--:--</div></div>
+  <div id="mid"><div id="title">Visore</div><div id="idx"></div><div id="dots"></div></div>
+<div id="core">
+  <svg viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="44" fill="none" stroke="#5fd8ff" stroke-opacity=".35" stroke-width="1"/>
+    <g class="spin"><circle cx="50" cy="50" r="38" fill="none" stroke="#5fd8ff" stroke-width="3" stroke-dasharray="40 20 8 20"/></g>
+    <g class="spin rev"><circle cx="50" cy="50" r="29" fill="none" stroke="#5fd8ff" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="4 6"/></g>
+    <circle class="orb" cx="50" cy="50" r="12" fill="#5fd8ff" fill-opacity=".85"/>
+  </svg>
+  <small id="coreTxt">Claude</small>
+</div>
+</div>
+<div id="toast"></div>
+<div id="zoomc"><button id="zin" aria-label="Ingrandisci">+</button><button id="zout" aria-label="Rimpicciolisci">−</button><button class="s" id="zall">Tutto</button><button class="s" id="zslide" hidden>Slide</button></div>
+<div id="bar">
+  <div id="wave"></div>
+  <div id="heard">Pizzica per toccare · mano aperta di lato per cambiare argomento</div>
+  <div class="row">
+    <button class="btn" id="mic">Parla</button>
+    <input id="cmd" placeholder="oppure scrivi: crea progetto…" enterkeyhint="send" autocomplete="off">
+    <button class="btn" id="more">Altro</button>
+  </div>
+  <div class="row" id="extra" hidden>
+    <button class="btn" id="flip">Fotocamera</button>
+    <button class="btn" id="gyro">Gira intorno</button>
+    <button class="btn" id="kbBtn">Tastiera</button>
+    <button class="btn" id="reset">Ripristina</button>
+    <button class="btn" id="forget" hidden>Togli chiave Claude</button>
+  </div>
+</div>
+<div id="kb"><div id="kbtext"></div><div id="keys"></div></div>
+<div id="cursor"><svg viewBox="0 0 44 44"><g class="spin"><circle cx="22" cy="22" r="19" fill="none" stroke="#5fd8ff" stroke-width="2" stroke-dasharray="10 5"/></g><circle class="rc" cx="22" cy="22" r="6" fill="none" stroke="#fff" stroke-width="2"/></svg></div>
+<div id="start"><div>
+  <svg viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="46" fill="none" stroke="#5fd8ff" stroke-opacity=".3"/>
+    <g class="spin"><circle cx="50" cy="50" r="40" fill="none" stroke="#5fd8ff" stroke-width="3" stroke-dasharray="50 14 6 14"/></g>
+    <g class="spin rev"><circle cx="50" cy="50" r="31" fill="none" stroke="#ffb347" stroke-width="1.5" stroke-dasharray="3 7"/></g>
+    <circle cx="50" cy="50" r="15" fill="#5fd8ff" fill-opacity=".85"/>
+  </svg>
+  <h1>Visore Claude</h1>
+  <p>Videochiamata con Claude: i pannelli galleggiano intorno a te.</p>
+  <ul>
+    <li>Pollice e indice che si toccano: tocchi una voce</li>
+    <li>Pizzica il titolo e muovi: sposti il pannello</li>
+    <li>Mano aperta veloce a destra o sinistra: cambi argomento</li>
+    <li>Due dita (o due mani che pizzicano) che si allargano o stringono: zoom, come su un grande schermo</li>
+    <li>Di' "cambia in Mario", "crea progetto Palestra", "apri Trading oro"</li>
+  </ul>
+  <button class="btn" id="go">Avvia la chiamata</button>
+  <button class="btn" id="touch">Prova solo con le dita</button>
+  <input id="code" type="password" placeholder="Codice di accesso" autocomplete="current-password" hidden>
+  <input id="ckey" type="password" placeholder="Chiave di Claude (facoltativa, resta sul telefono)" autocomplete="off" hidden>
+  <p id="why" style="font-size:13px"></p>
+</div></div>
+
+<script type="module">
+{
+const $=s=>document.querySelector(s);
+const KEY='visore-v1';
+const ACT=['Aggiungi','Modifica','Fatto','Elimina'];
+const DEF=[
+ {id:'crea',t:'Crea',s:'Base di comando',c:'#ffb347',viz:'crea',
+  items:[{t:'Trading oro',n:'Progetto · tocca due volte per aprire',link:'oro'},{t:'Be Club team',n:'Progetto · tocca due volte per aprire',link:'club'},{t:'Contenuti',n:'Progetto · tocca due volte per aprire',link:'reel'},{t:'Assistenti AI',n:'Progetto · tocca due volte per aprire',link:'ai'},{t:'Giornata',n:'Progetto · tocca due volte per aprire',link:'giorno'}],
+  r:['Nuovo progetto','Collegamenti','Idea reel','Nota']},
+ {id:'centro',t:'Mappa di tutto',s:'Claude al centro',c:'#5fd8ff',viz:'orbit',
+  items:[{t:'Bot oro eToro',n:'Demo, conto a gradini da 100 €'},{t:'Be Club team',n:'Back office, pipeline, call'},{t:'Contenuti',n:'Reel TikTok e Instagram'},{t:'Visore Claude',n:'Questo progetto'},{t:'Giornata',n:'Calendario e promemoria'}],
+  r:['Claude','Gemini','Muse','ChatGPT']},
+ {id:'oro',t:'Trading oro',s:'Bot eToro demo',c:'#ffd166',viz:'line',
+  items:[{t:'Scanner automatico',n:'Motore degli ingressi'},{t:'Controlli prima di entrare',n:'Notizie, coltello, mercato fermo'},{t:'Regole apprese',n:'Applicate prima di ogni ingresso'},{t:'Diario e postmortem',n:'Come si vince per condizione'}],
+  r:['Analisi trade','Brief','Posizioni']},
+ {id:'club',t:'Be Club team',s:'Prospect e squadra',c:'#4ef0a8',viz:'funnel',
+  items:[{t:'Pipeline prospect',n:'Contattato, call, follow-up'},{t:'Call di oggi',n:'Promemoria Zoom 20 min prima'},{t:'Chi ricontattare',n:'Lista del giorno'},{t:'Report team',n:'Attivi, inattivi, volumi'}],
+  r:['Back office','Zoom','Notion']},
+ {id:'reel',t:'Contenuti',s:'Reel e video',c:'#ff6b9d',viz:'bars',
+  items:[{t:'Idee reel',n:'Basate sui dati'},{t:'Latinos es Europa',n:'Montaggio verticale in spagnolo'},{t:'Test 100',n:'Prima di pubblicare un video 2D'},{t:'Da pubblicare',n:'Coda della settimana'}],
+  r:['TikTok','Instagram','Copione']},
+ {id:'ai',t:'Assistenti AI',s:'Chi fa cosa',c:'#a78bfa',viz:'gauges',
+  items:[{t:'Claude',n:'Centro: capisce e smista i compiti'},{t:'Gemini',n:'Vede il video dal vivo (da collegare)'},{t:'Muse',n:'Meta (da verificare l\'accesso)'},{t:'ChatGPT',n:'Da collegare con chiave API'}],
+  r:['Chiavi API','Prova']},
+ {id:'giorno',t:'Giornata',s:'Jarvis',c:'#5fd8ff',viz:'clock',
+  items:[{t:'Sveglie e timer',n:''},{t:'Calendario',n:'Prossimi impegni'},{t:'Promemoria',n:''},{t:'Messaggi',n:''}],
+  r:['Calendario','Gmail']}
+];
+const clone=o=>JSON.parse(JSON.stringify(o));
+let T;
+try{T=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+function migrate(){
+if(!Array.isArray(T)||!T.length)T=clone(DEF);
+// aggiorna dati salvati dalla versione precedente
+DEF.forEach((d,i)=>{const o=T.find(t=>t.id===d.id);if(!o)T.splice(Math.min(i,T.length),0,clone(d));else{o.viz=o.viz||d.viz;o.c=d.c;o.r=d.r;if(d.id==='crea')o.s=d.s}});
+T.forEach(t=>{t.viz=t.viz||'list';t.r=t.r||[];delete t.l});
+{const ci=T.findIndex(t=>t.id==='crea'),c=T[ci];if(ci>0){T.splice(ci,1);T.unshift(c)}
+ if(!c.items.some(i=>i.link)){const keep=c.items.filter(i=>!/^Nuov[oa] /.test(i.t));c.items=clone(DEF[0].items).concat(keep);
+  T.filter(t=>/^t[0-9a-z]+$/.test(t.id)&&t.id.length>6).forEach(t=>c.items.push({t:t.t,n:'Progetto · tocca due volte per aprire',link:t.id}))}}
+}
+migrate();
+// ---------- cervello online (Cloudflare) ----------
+const CODEKEY='visore-codice';let BRAIN=false,code='';try{code=localStorage.getItem(CODEKEY)||''}catch(e){}
+let syncT=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(T))}catch(e){}
+  if(BRAIN&&code){clearTimeout(syncT);syncT=setTimeout(()=>api('/api/stato',{method:'PUT',body:JSON.stringify(T)}).catch(()=>{}),800)}};
+async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{'content-type':'application/json','x-codice':code}});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.errore||('Errore '+r.status)),{status:r.status});return j}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cut=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
+
+// ---------- grafici olografici ----------
+const VIZ={
+ orbit(p){
+  const n=p.items.length,cx=150,cy=82;
+  const nodes=p.items.map((it,i)=>{const a=-Math.PI/2+i*2*Math.PI/n,x=cx+Math.cos(a)*112,y=cy+Math.sin(a)*58;
+   return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#5fd8ff" stroke-opacity=".3" stroke-dasharray="2 3"/>
+   <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${it.done?'#5fd8ff':'#03101a'}" stroke="#5fd8ff" stroke-width="1.5"/>
+   <text x="${x.toFixed(1)}" y="${(y+(y<cy?-9:15)).toFixed(1)}" fill="#e6f8ff" font-size="11" text-anchor="middle" font-family="Rajdhani">${esc(cut(it.t,16))}</text>`}).join('');
+  return `<svg viewBox="0 0 300 170"><ellipse cx="${cx}" cy="${cy}" rx="112" ry="58" fill="none" stroke="#5fd8ff" stroke-opacity=".25"/>
+   <g class="spin"><circle cx="${cx}" cy="${cy}" r="34" fill="none" stroke="#5fd8ff" stroke-width="2.5" stroke-dasharray="30 12 5 12"/></g>
+   <g class="spin rev"><circle cx="${cx}" cy="${cy}" r="25" fill="none" stroke="#ffb347" stroke-width="1" stroke-dasharray="3 5"/></g>
+   <circle cx="${cx}" cy="${cy}" r="17" fill="#5fd8ff" fill-opacity=".2" stroke="#5fd8ff"/>
+   <text x="${cx}" y="${cy+4}" fill="#fff" font-size="11" font-weight="700" text-anchor="middle" font-family="Rajdhani">CLAUDE</text>${nodes}</svg>`},
+ crea(p){
+  const L=[['Claude',1],['Notion',0],['eToro',0],['Gmail',0],['Calendario',0],['Instagram',0],['TikTok',0],['Gemini',0],['ChatGPT',0],['Muse',0]];
+  const cx=150,cy=84,n=L.length;
+  const nodes=L.map(([l,on],i)=>{const a=-Math.PI/2+i*2*Math.PI/n,x=cx+Math.cos(a)*118,y=cy+Math.sin(a)*66,col=on?'#4ef0a8':'#5fd8ff';
+   return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${col}" stroke-opacity="${on?.8:.25}" ${on?'':'stroke-dasharray="2 4"'}/>
+   <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${on?col:'#03101a'}" stroke="${col}" stroke-width="1.5"/>
+   <text x="${(x+(Math.abs(x-cx)<20?0:x>cx?8:-8)).toFixed(1)}" y="${(y+(Math.abs(x-cx)<20?(y<cy?-8:15):4)).toFixed(1)}" fill="${on?'#4ef0a8':'#bfe3f1'}" font-size="11" text-anchor="${Math.abs(x-cx)<20?'middle':x>cx?'start':'end'}" font-family="Rajdhani" font-weight="600">${l}</text>`}).join('');
+  const nP=p.items.filter(i=>i.link).length;
+  return `<svg viewBox="0 0 300 175">${nodes}
+   <g class="spin"><circle cx="${cx}" cy="${cy}" r="40" fill="none" stroke="#ffb347" stroke-width="2" stroke-dasharray="6 9"/></g>
+   <g class="spin rev"><circle cx="${cx}" cy="${cy}" r="31" fill="none" stroke="#5fd8ff" stroke-opacity=".6" stroke-dasharray="30 8"/></g>
+   <polygon points="${cx},${cy-24} ${cx+21},${cy-12} ${cx+21},${cy+12} ${cx},${cy+24} ${cx-21},${cy+12} ${cx-21},${cy-12}" fill="rgba(3,16,26,.9)" stroke="#ffb347" stroke-width="1.5"/>
+   <path d="M${cx} ${cy-11}v13M${cx-6.5} ${cy-4.5}h13" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+   <text x="${cx}" y="${cy+18}" fill="#ffb347" font-size="7.5" font-weight="700" text-anchor="middle" font-family="Rajdhani">${nP} PROGETTI</text></svg>
+   <div class="note">verde = collegato · azzurro = da collegare</div>`},
+ line(){
+  const pts=[...Array(40)].map((_,i)=>2640+Math.sin(i/4)*14+Math.sin(i/1.7)*6+i*1.4);
+  const mn=Math.min(...pts),mx=Math.max(...pts),X=i=>10+i*(230/39),Y=v=>110-(v-mn)/(mx-mn)*86;
+  const d=pts.map((v,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  const last=pts[39],pct=72;
+  return `<svg viewBox="0 0 300 130"><defs><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd166" stop-opacity=".35"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></linearGradient></defs>
+   ${[30,60,90].map(y=>`<line x1="10" x2="240" y1="${y}" y2="${y}" stroke="#5fd8ff" stroke-opacity=".12"/>`).join('')}
+   <path d="${d}L240 115L10 115Z" fill="url(#gl)"/><path class="draw" d="${d}" fill="none" stroke="#ffd166" stroke-width="2"/>
+   <circle class="blink" cx="240" cy="${Y(last).toFixed(1)}" r="4" fill="#ffd166"/>
+   <text x="10" y="14" fill="#ffd166" font-size="13" font-family="Rajdhani" font-weight="700">XAU ${last.toFixed(0)} $</text>
+   <g transform="translate(272 62)"><circle r="24" fill="none" stroke="#5fd8ff" stroke-opacity=".2" stroke-width="5"/>
+   <circle r="24" fill="none" stroke="#4ef0a8" stroke-width="5" stroke-dasharray="${(pct/100*150.8).toFixed(1)} 151" transform="rotate(-90)"/>
+   <text y="4" fill="#fff" font-size="13" text-anchor="middle" font-family="Rajdhani" font-weight="700">${pct}%</text>
+   <text y="40" fill="#8fb8c9" font-size="10" text-anchor="middle" font-family="Rajdhani">vinte</text></g></svg><div class="note">dati di esempio</div>`},
+ funnel(){
+  const f=[['Contattati',48],['Call fissate',21],['Call fatte',14],['Entrati',5]];
+  return `<svg viewBox="0 0 300 120">${f.map(([l,v],i)=>{const w=v/48*165;return `<text x="0" y="${22+i*28}" fill="#e6f8ff" font-size="13" font-family="Rajdhani">${l}</text>
+   <rect x="${92+(165-w)/2}" y="${9+i*28}" width="${w.toFixed(1)}" height="18" fill="rgba(78,240,168,${.55-i*.1})" stroke="#4ef0a8"/>
+   <text x="296" y="${22+i*28}" fill="#4ef0a8" font-size="14" font-weight="700" text-anchor="end" font-family="Rajdhani">${v}</text>`}).join('')}</svg><div class="note">dati di esempio</div>`},
+ bars(){
+  const v=[3.1,4.8,2.2,7.9,5.4,9.6,6.3],d='LMMGVSD';
+  return `<svg viewBox="0 0 300 120">${v.map((x,i)=>{const h=x/10*86,X=14+i*40;return `<rect x="${X}" y="${100-h}" width="24" height="${h}" fill="rgba(255,107,157,.3)" stroke="#ff6b9d"/>
+   <text x="${X+12}" y="${94-h}" fill="#fff" font-size="11" text-anchor="middle" font-family="Rajdhani">${x}k</text>
+   <text x="${X+12}" y="115" fill="#8fb8c9" font-size="11" text-anchor="middle" font-family="Rajdhani">${d[i]}</text>`}).join('')}</svg><div class="note">visualizzazioni della settimana · dati di esempio</div>`},
+ gauges(p){
+  const s=[['Claude',100,'#5fd8ff','attivo'],['Gemini',0,'#a78bfa','da collegare'],['Muse',0,'#a78bfa','da verificare'],['ChatGPT',0,'#a78bfa','da collegare']];
+  return `<svg viewBox="0 0 300 110">${s.map(([n,v,c,st],i)=>{const x=37+i*75;return `<g transform="translate(${x} 46)">
+   <circle r="27" fill="none" stroke="#5fd8ff" stroke-opacity=".15" stroke-width="5"/>
+   ${v?`<circle r="27" fill="none" stroke="${c}" stroke-width="5" stroke-dasharray="169.6 170" transform="rotate(-90)"/>`:`<g class="spin"><circle r="27" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="2" stroke-dasharray="4 8"/></g>`}
+   <text y="5" fill="#fff" font-size="13" font-weight="700" text-anchor="middle" font-family="Rajdhani">${n}</text>
+   <text y="48" fill="${v?'#4ef0a8':'#8fb8c9'}" font-size="11" text-anchor="middle" font-family="Rajdhani">${st}</text></g>`}).join('')}</svg>`},
+ clock(){
+  return `<svg viewBox="0 0 300 130"><g transform="translate(150 64)">
+   ${[...Array(24)].map((_,i)=>`<line y1="-54" y2="${i%6?-49:-44}" stroke="#5fd8ff" stroke-opacity="${i%6?.4:1}" transform="rotate(${i*15})"/>`).join('')}
+   <circle r="40" fill="none" stroke="#5fd8ff" stroke-opacity=".15" stroke-width="6"/>
+   <circle id="dayArc" r="40" fill="none" stroke="#5fd8ff" stroke-width="6" stroke-dasharray="0 252" transform="rotate(-90)"/>
+   <text id="bigTime" y="6" fill="#fff" font-size="24" font-weight="700" text-anchor="middle" font-family="Rajdhani">--:--</text>
+   <text id="dayPct" y="24" fill="#8fb8c9" font-size="11" text-anchor="middle" font-family="Rajdhani"></text></g>
+   <g class="spin rev" style="transform-origin:150px 64px"><circle cx="150" cy="64" r="60" fill="none" stroke="#5fd8ff" stroke-opacity=".35" stroke-dasharray="2 9"/></g></svg>`},
+ list(p){
+  return `<svg viewBox="0 0 300 60"><g class="spin"><circle cx="40" cy="30" r="22" fill="none" stroke="${esc(p.c)}" stroke-width="2" stroke-dasharray="14 6"/></g>
+   <text x="40" y="35" fill="#fff" font-size="15" font-weight="700" text-anchor="middle" font-family="Rajdhani">${p.items.length}</text>
+   <text x="76" y="26" fill="#fff" font-size="15" font-weight="700" font-family="Rajdhani">${esc(cut(p.t,24))}</text>
+   <text x="76" y="44" fill="#8fb8c9" font-size="12" font-family="Rajdhani">${p.items.filter(i=>i.done).length} fatte su ${p.items.length}</text></svg>`}
+};
+
+// ---------- mondo a slide in cerchio ----------
+let view=0,target=0,gyroYaw=0,gyroBase=null,dragIdx=0,sel=null;
+const world=$('#world');
+const N=()=>T.length, S=()=>360/N();
+const mod=i=>((Math.round(i)%N())+N())%N();
+const pos=()=>view+gyroYaw/S()+dragIdx;
+const curTopic=()=>mod(pos());
+const active=()=>mod(target+gyroYaw/S());
+
+function render(){
+  world.innerHTML=T.map((p,ti)=>`<div class="topic" data-ti="${ti}" style="--c:${esc(p.c)}">
+   <div class="panel">
+    <div class="phead" data-act="drag"><span class="grip"></span><h2>${esc(p.t)}</h2><small>${esc(p.s||'')}</small></div>
+    <div class="viz">${(VIZ[p.viz]||VIZ.list)(p)}</div>
+    <ul class="items">${p.items.map((it,i)=>`<li class="item${it.done?' done':''}${sel&&sel.ti==ti&&sel.i==i?' sel':''}" data-act="item" data-i="${i}"><i></i><div><b>${esc(it.t)}</b>${it.n?`<span>${esc(it.n)}</span>`:''}</div></li>`).join('')}</ul>
+    <div class="side l">${ACT.map(c=>`<div class="chip" data-act="chip" data-c="${c}">${c}</div>`).join('')}</div>
+    <div class="side r">${p.r.map(c=>`<div class="chip" data-act="link" data-c="${esc(c)}">${esc(c)}</div>`).join('')}</div>
+   </div></div>`).join('');
+  $('#dots').innerHTML=T.map((p,i)=>`<button data-t="${i}" aria-label="${esc(p.t)}"></button>`).join('');
+  lastActive=-1;tick(true);fitAll();if(mode==='wall')L=wallLayout();frame();
+}
+function fitAll(){const av=innerHeight-AV_T-AV_B;world.querySelectorAll('.topic').forEach(el=>{el.dataset.fit=Math.min(1,av/Math.max(1,el.offsetHeight)).toFixed(3)})}
+addEventListener('resize',()=>{fitAll();if(mode==='wall')L=wallLayout()});
+const wrapI=d=>{const n=N();d=((d+n/2)%n+n)%n-n/2;return d};
+let lastActive=-1;const AV_T=118,AV_B=158;
+// ---------- schermo grande con zoom ----------
+let mode='slide',L=null;const cam={x:0,y:0,z:1},camT={x:0,y:0,z:1},ZMIN=0.1,ZMAX=3;
+const clampZ=z=>Math.max(ZMIN,Math.min(ZMAX,z)),avH=()=>innerHeight-AV_T-AV_B,midY=()=>AV_T+avH()/2;
+function wallLayout(){const els=[...world.querySelectorAll('.topic')],n=els.length,cols=Math.ceil(n/2),G=70;
+  const w=els[0]?els[0].offsetWidth:400,hs=els.map(e=>e.offsetHeight),h=Math.max(300,...hs);
+  return {cols,w,h,hs,pos:i=>[(i%cols)*(w+G),Math.floor(i/cols)*(h+G)],W:cols*(w+G)-G,H:Math.ceil(n/cols)*(h+G)-G}}
+function fitAllWall(){L=wallLayout();camT.z=clampZ(Math.min(innerWidth*0.94/L.W,avH()*0.94/L.H));camT.x=L.W/2;camT.y=L.H/2}
+function fitPanel(i){L=L||wallLayout();const [px,py]=L.pos(i),h=L.hs[i]||L.h;camT.z=clampZ(Math.min(innerWidth*0.94/L.w,avH()*0.98/h));camT.x=px+L.w/2;camT.y=py+h/2}
+function nearest(){let b=0,bd=1e12;for(let i=0;i<N();i++){const [px,py]=L.pos(i),d=Math.hypot(px+L.w/2-cam.x,py+(L.hs[i]||L.h)/2-cam.y);if(d<bd){bd=d;b=i}}return b}
+function enterWall(how){
+  if(mode!=='wall'){const i=curTopic();mode='wall';world.classList.add('wall');L=wallLayout();fitPanel(i);Object.assign(cam,camT);
+    $('#zslide').hidden=false;$('#zall').hidden=true;say('Schermo grande: allarga o stringi per lo zoom',false)}
+  if(how==='all')fitAllWall();
+}
+function exitWall(){if(mode!=='wall')return;const b=nearest();mode='slide';world.classList.remove('wall');dragIdx=0;view=target=b;lastActive=-1;$('#zslide').hidden=true;$('#zall').hidden=false;render()}
+function zoomBy(f){if(mode!=='wall')enterWall();camT.z=clampZ(camT.z*f)}
+function toWall(sx,sy){return[cam.x+(sx-innerWidth/2)/cam.z,cam.y+(sy-midY())/cam.z]}
+function zoomAt(sx,sy,z){const [wx,wy]=toWall(sx,sy);z=clampZ(z);cam.z=camT.z=z;cam.x=camT.x=wx-(sx-innerWidth/2)/z;cam.y=camT.y=wy-(sy-midY())/z}
+function frameWall(){
+  for(const k of ['x','y','z'])cam[k]+=(camT[k]-cam[k])*0.2;
+  const W=innerWidth,my=midY();
+  world.querySelectorAll('.topic').forEach(el=>{const i=+el.dataset.ti,[px,py]=L.pos(i);
+    el.style.transform=`translate3d(${((px-cam.x)*cam.z+W/2).toFixed(1)}px,${((py-cam.y)*cam.z+my).toFixed(1)}px,0) scale(${cam.z.toFixed(4)})`;
+    el.style.opacity=1;el.style.zIndex=1;el.style.pointerEvents='auto'});
+  const act=nearest();$('#idx').textContent='Zoom '+Math.round(cam.z*100)+'%';
+  const far=cam.z<0.4,key=far?-2:act;
+  if(key!==lastActive){lastActive=key;$('#title').textContent=far?'Schermo grande':T[act].t;document.querySelectorAll('#dots button').forEach((b,i)=>b.classList.toggle('on',i===act))}
+}
+function frame(){
+  if(mode==='wall')return frameWall();
+  view+=(target-view)*0.18;if(Math.abs(target-view)<0.002)view=target;
+  const v=pos(),W=innerWidth,H=innerHeight,cyo=AV_T+(H-AV_T-AV_B)/2-H/2;
+  world.querySelectorAll('.topic').forEach(el=>{
+    const ti=+el.dataset.ti,p=T[ti],k=wrapI(ti-v),a=Math.abs(k),off=p.off||[0,0];
+    el.style.transform=`translate(-50%,-50%) translate(${k*W*0.92+off[0]}px,${cyo+off[1]}px) rotateY(${-k*42}deg) scale(${(1-Math.min(a,1.5)*0.18)*(+el.dataset.fit||1)})`;
+    el.style.opacity=a>1.4?0:Math.max(0,1-a*0.55);
+    el.style.zIndex=100-Math.round(a*10);
+    el.style.pointerEvents=a<0.5?'auto':'none';
+  });
+  const act=mod(v);
+  if(act!==lastActive){
+    lastActive=act;
+    $('#title').textContent=T[act].t;
+    $('#idx').textContent=String(act+1).padStart(2,'0')+' / '+String(N()).padStart(2,'0');
+    document.querySelectorAll('#dots button').forEach((b,i)=>b.classList.toggle('on',i===act));
+  }
+}
+function go(dir){if(mode==='wall')return fitPanel(mod(nearest()+dir));target+=dir}
+function goTo(i){if(mode==='wall')return fitPanel(i);let d=wrapI(i-curTopic());target=Math.round(target)+Math.round(d)}
+
+// orologio, durata chiamata, onda voce
+const t0=Date.now();let lastSec=-1;
+function tick(force){
+  const now=new Date(),s=Math.floor((Date.now()-t0)/1000);
+  if(s===lastSec&&!force)return;lastSec=s;
+  const hm=now.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  $('#clock').textContent=hm;
+  $('#timer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  const bt=$('#bigTime');if(bt){const f=(now.getHours()*60+now.getMinutes())/1440;bt.textContent=hm;$('#dayArc').setAttribute('stroke-dasharray',`${(f*251.3).toFixed(1)} 252`);$('#dayPct').textContent=Math.round(f*100)+'% del giorno'}
+}
+$('#wave').innerHTML='<i></i>'.repeat(24);
+const bars=[...document.querySelectorAll('#wave i')];
+function wave(){const on=listening||talking;bars.forEach((b,i)=>b.style.height=on?(3+Math.abs(Math.sin(performance.now()/120+i*.7))*13*(0.5+Math.random()*.5)).toFixed(0)+'px':'3px')}
+
+// voce di Claude
+let tt,talking=false;
+function say(msg,speak=true){
+  const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800);
+  if(speak&&window.speechSynthesis){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='it-IT';
+    u.onstart=()=>{talking=true;$('#core').classList.add('talk')};u.onend=u.onerror=()=>{talking=false;$('#core').classList.remove('talk')};speechSynthesis.speak(u)}catch(e){}}
+}
+
+// ---------- azioni ----------
+function openLink(it){const k=T.findIndex(t=>t.id===it.link);if(k<0){say('Questo progetto non ha ancora una sua pagina');return}sel=null;render();goTo(k);say('Apro '+T[k].t,false)}
+function selectItem(ti,i){const it=T[ti].items[i];if(it.link&&sel&&sel.ti==ti&&sel.i==i)return openLink(it);sel=(sel&&sel.ti==ti&&sel.i==i)?null:{ti,i};render();if(sel)say('Selezionato: '+T[ti].items[i].t+'. Dimmi il nuovo nome.',false)}
+function selItem(){return sel&&T[sel.ti]&&T[sel.ti].items[sel.i]}
+function rename(txt){
+  txt=txt.trim();if(!txt)return;const it=selItem();
+  if(it){it.t=txt;say('Fatto, ora si chiama '+txt)}else{T[curTopic()].t=txt;say('Ho rinominato l\'argomento in '+txt)}
+  save();render();
+}
+function addTo(id,txt,note){const ti=id?T.findIndex(t=>t.id===id):curTopic();const p=T[ti<0?curTopic():ti];p.items.push({t:txt,n:note||''});save();return p}
+function add(txt){txt=(txt||'').trim();if(!txt){openKb('add');return}const p=addTo(null,txt);sel={ti:T.indexOf(p),i:p.items.length-1};render();say('Aggiunto '+txt)}
+const COLS=['#5fd8ff','#ffb347','#4ef0a8','#ff6b9d','#a78bfa','#ffd166'];
+function newTopic(name){
+  name=(name||'').trim();if(!name){openKb('topic');return}
+  const id='t'+Date.now().toString(36);
+  T.push({id,t:name,s:'Creato da te',c:COLS[T.length%COLS.length],viz:'list',items:[],r:[]});
+  T[0].items.push({t:name,n:'Progetto · tocca due volte per aprire',link:id});addTo('centro',name,'Nuovo progetto');save();render();goTo(T.length-1);say('Ho creato il progetto '+name+'. Dimmi cosa aggiungere.');
+}
+function create(kind,txt){
+  txt=(txt||'').trim();if(!txt){openKb(kind);return}
+  if(kind==='topic')return newTopic(txt);
+  if(kind==='reel'){addTo('reel',txt,'Nuova idea');say('Idea reel salvata in Contenuti')}
+  else{addTo('crea',txt,'Nota');say('Nota salvata')}
+  render();
+}
+function done(){const it=selItem();if(!it){say('Prima scegli una voce');return}it.done=!it.done;save();render();say(it.done?'Segnato come fatto':'Riaperto')}
+function del(){const it=selItem();if(!it){say('Prima scegli una voce');return}T[sel.ti].items.splice(sel.i,1);sel=null;save();render();say('Eliminato')}
+function chip(c){
+  if(c==='Aggiungi')add('');
+  else if(c==='Modifica'){if(!selItem()){say('Prima tocca una voce');return}openKb('rename')}
+  else if(c==='Fatto')done();
+  else if(c==='Elimina')del();
+}
+const CREA={'Argomento':'topic','Nuovo argomento':'topic','Progetto':'topic','Nuovo progetto':'topic','Idea reel':'reel','Nuova idea reel':'reel','Nota':'note','Nuova nota':'note'};
+function link(ti,c){
+  if(T[ti]&&T[ti].id==='crea'&&c==='Collegamenti')return say('Per ora è collegato solo Claude. I prossimi: Notion, eToro, Gmail, Calendario, Instagram, TikTok, Gemini, ChatGPT e Muse.');
+  if(T[ti]&&T[ti].id==='crea'&&CREA[c])return create(CREA[c],'');
+  if(T[ti]&&T[ti].id==='centro'&&c==='Claude')return goTo(T.findIndex(t=>t.id==='ai'));
+  say(c+': si collega nelle prossime tappe');
+}
+
+// ---------- tastiera virtuale ----------
+let kbMode='rename',kbBuf='';
+const ROWS=['qwertyuiop','asdfghjkl','zxcvbnm'];
+const KBL={rename:'Nuovo nome…',add:'Nuova voce…',topic:'Nome del nuovo progetto…',project:'Nome del progetto…',reel:'Idea per il reel…',note:'Scrivi la nota…'};
+function openKb(mode){kbMode=mode;kbBuf=mode==='rename'&&selItem()?selItem().t:'';drawKb();$('#kb').classList.add('on')}
+function closeKb(){$('#kb').classList.remove('on')}
+function drawKb(){
+  $('#kbtext').textContent=kbBuf||KBL[kbMode];
+  $('#keys').innerHTML=ROWS.map(r=>`<div class="krow">${[...r].map(k=>`<div class="key" data-act="key" data-k="${k}">${k}</div>`).join('')}</div>`).join('')+
+   `<div class="krow"><div class="key w" data-act="key" data-k="esc">Chiudi</div><div class="key w" data-act="key" data-k="del">Cancella</div><div class="key w" data-act="key" data-k=" " style="flex:3">spazio</div><div class="key w" data-act="key" data-k="ok">Invio</div></div>`;
+}
+function key(k){
+  if(k==='esc'){closeKb();return}
+  if(k==='del')kbBuf=kbBuf.slice(0,-1);
+  else if(k==='ok'){closeKb();if(kbMode==='rename')rename(kbBuf);else if(kbMode==='add')add(kbBuf);else create(kbMode,kbBuf);return}
+  else kbBuf+=(kbBuf===''||kbBuf.endsWith(' '))&&k!==' '?k.toUpperCase():k;
+  $('#kbtext').textContent=kbBuf||KBL[kbMode];
+}
+
+// ---------- comandi a voce / scritti ----------
+let storia=[],busy=false;
+function statoPerClaude(){return{progetti:T.map(p=>({id:p.id,nome:p.t,sottotitolo:p.s||'',voci:p.items.map((it,i)=>({i,nome:it.t,nota:it.n||'',fatto:!!it.done,apre:it.link||undefined}))})),
+  aperto:T[curTopic()].id,selezionata:sel&&T[sel.ti]?{progetto:T[sel.ti].id,indice:sel.i}:null,vista:mode==='wall'?'schermo grande':'slide'}}
+async function command(raw){
+  const s=raw.trim();if(!s)return;
+  $('#heard').textContent='« '+s+' »';
+  const via=BRAIN&&code?'server':ckey?'diretto':null;
+  if(via&&!busy){
+    busy=true;$('#core').classList.add('talk');$('#coreTxt').textContent='Ci penso';
+    try{const r=via==='server'?await api('/api/claude',{method:'POST',body:JSON.stringify({testo:s,stato:statoPerClaude(),storia})}):await claudeDiretto(s);
+      (r.azioni||[]).forEach(applica);save();render();
+      storia.push({role:'user',content:s},{role:'assistant',content:r.risposta||''});storia=storia.slice(-12);
+      say(r.risposta||'Fatto.');}
+    catch(e){if(e.status===401){code='';try{localStorage.removeItem(CODEKEY)}catch(_){}}say(e.message+'. Uso i comandi semplici.',false);localCommand(s)}
+    finally{busy=false;$('#coreTxt').textContent=listening?'Ti ascolto':'Claude';if(!talking)$('#core').classList.remove('talk')}
+    return;
+  }
+  localCommand(s);
+}
+// ---------- cervello direttamente dal telefono (senza server) ----------
+// La chiave resta solo in questo browser; le richieste vanno dritte ad Anthropic.
+const KEYK='visore-claude-key';let ckey='';try{ckey=localStorage.getItem(KEYK)||''}catch(e){}
+const SYS=`Sei Claude, al centro del "Visore" di Erick: una videochiamata dal telefono in cui pannelli olografici galleggiano sopra la fotocamera.
+Ogni pannello è un progetto (slide) con un elenco di voci. Il pannello "Crea" è la base di comando: lì nascono i progetti nuovi e da lì si apre tutto.
+Come rispondi:
+- Sempre in italiano, a voce: 1 o 2 frasi brevi e naturali, senza elenchi, senza markdown, senza emoji.
+- Quando Erick chiede di cambiare, aggiungere, togliere, aprire, creare o ingrandire qualcosa, usa gli strumenti. Puoi usarne più di uno.
+- Le voci si indicano con l'id del progetto e l'indice (da 0) che trovi nello stato. Se non è chiaro quale voce intende, usa quella selezionata; se non c'è, chiediglielo.
+- Non inventare dati. Notion, Gmail, Calendario, eToro, Instagram, TikTok, Gemini, ChatGPT e Muse non sono ancora collegati: se una richiesta li richiede, dillo in una frase e proponi cosa puoi fare adesso.
+- I numeri nei grafici di trading, team e contenuti sono di esempio.`;
+const TL=(name,description,properties)=>({name,description,strict:true,input_schema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}});
+const PID={type:'string',description:'id del progetto, come nello stato'},PIX={type:'integer',description:'indice della voce, da 0'};
+const TOOLS=[
+ TL('rinomina_voce','Cambia il nome di una voce di un progetto.',{progetto:PID,indice:PIX,nome:{type:'string'}}),
+ TL('aggiungi_voce','Aggiunge una voce a un progetto.',{progetto:PID,testo:{type:'string'},nota:{type:'string',description:'riga piccola sotto la voce, anche vuota'}}),
+ TL('elimina_voce','Toglie una voce da un progetto.',{progetto:PID,indice:PIX}),
+ TL('segna_fatto','Segna una voce come fatta o la riapre.',{progetto:PID,indice:PIX,fatto:{type:'boolean'}}),
+ TL('rinomina_progetto','Cambia il nome di un progetto (il titolo del pannello).',{progetto:PID,nome:{type:'string'}}),
+ TL('crea_progetto','Crea un nuovo progetto: una nuova slide, elencata in Crea e nella Mappa di tutto.',{nome:{type:'string'},voci:{type:'array',items:{type:'string'},description:'voci iniziali, anche nessuna'}}),
+ TL('apri_progetto','Porta in primo piano il pannello di un progetto.',{progetto:PID}),
+ TL('vista','Cambia la vista: tutto = schermo grande con tutti i pannelli; ingrandisci / rimpicciolisci = zoom; slide = torna alle slide.',{modo:{type:'string',enum:['tutto','ingrandisci','rimpicciolisci','slide']}})
+];
+let SDK=null,client=null;
+async function claudeDiretto(testo){
+  if(!SDK)SDK=(await import('https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.20.0/+esm')).default;
+  if(!client)client=new SDK({apiKey:ckey,dangerouslyAllowBrowser:true});
+  const messages=[...storia.map(t=>({role:t.role,content:t.content})),{role:'user',content:'Stato dei pannelli (JSON):\n'+JSON.stringify(statoPerClaude())+'\n\nErick dice: '+testo}];
+  while(messages.length>1&&messages[0].role!=='user')messages.shift();
+  const azioni=[];let risposta='';
+  try{
+    for(let giro=0;giro<6;giro++){
+      const res=await client.beta.messages.create({model:'claude-opus-5-5',max_tokens:4000,system:SYS,tools:TOOLS,output_config:{effort:'low'},
+        betas:['server-side-fallback-2026-07-01'],fallbacks:'default',messages});
+      if(res.stop_reason==='refusal')return{risposta:'Su questo non posso aiutarti.',azioni};
+      const testi=res.content.filter(b=>b.type==='text').map(b=>b.text);if(testi.length)risposta=testi.join(' ').trim();
+      const usi=res.content.filter(b=>b.type==='tool_use');
+      if(res.stop_reason!=='tool_use'||!usi.length)break;
+      messages.push({role:'assistant',content:res.content});
+      messages.push({role:'user',content:usi.map(u=>{azioni.push({tipo:u.name,...(u.input||{})});return{type:'tool_result',tool_use_id:u.id,content:'fatto'}})});
+    }
+  }catch(e){
+    if(e instanceof SDK.AuthenticationError){ckey='';client=null;try{localStorage.removeItem(KEYK)}catch(_){}throw new Error('La chiave di Claude non è valida, la tolgo')}
+    if(e instanceof SDK.RateLimitError)throw new Error('Troppe richieste, riprova tra poco');
+    if(e instanceof SDK.APIConnectionError)throw new Error('Non riesco a raggiungere Claude');
+    if(e instanceof SDK.APIError)throw new Error('Errore dal servizio di Claude');
+    throw e;
+  }
+  return{risposta:risposta||'Fatto.',azioni};
+}
+// azioni decise da Claude
+function applica(a){
+  const ti=T.findIndex(t=>t.id===a.progetto),p=T[ti],it=p&&p.items[a.indice];
+  switch(a.tipo){
+    case 'rinomina_voce':if(it&&a.nome){it.t=String(a.nome);sel={ti,i:a.indice}}break;
+    case 'aggiungi_voce':if(p&&a.testo){p.items.push({t:String(a.testo),n:String(a.nota||'')});sel={ti,i:p.items.length-1}}break;
+    case 'elimina_voce':if(it){p.items.splice(a.indice,1);sel=null}break;
+    case 'segna_fatto':if(it)it.done=!!a.fatto;break;
+    case 'rinomina_progetto':if(p&&a.nome){p.t=String(a.nome);T.forEach(q=>q.items.forEach(x=>{if(x.link===p.id)x.t=p.t}))}break;
+    case 'crea_progetto':if(a.nome){const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+      T.push({id,t:String(a.nome),s:'Creato da te',c:COLS[T.length%COLS.length],viz:'list',items:(a.voci||[]).map(v=>({t:String(v),n:''})),r:[]});
+      T[0].items.push({t:String(a.nome),n:'Progetto · tocca due volte per aprire',link:id});addTo('centro',String(a.nome),'Nuovo progetto');render();goTo(T.length-1)}break;
+    case 'apri_progetto':if(ti>=0){render();goTo(ti)}break;
+    case 'vista':if(a.modo==='tutto')enterWall('all');else if(a.modo==='ingrandisci')zoomBy(1.6);else if(a.modo==='rimpicciolisci'){if(mode!=='wall')enterWall('all');else zoomBy(1/1.6)}else if(a.modo==='slide')exitWall();break;
+  }
+}
+function localCommand(s){
+  const l=s.toLowerCase();let m;
+  if(m=s.match(/^(?:crea|nuovo|nuova)\s+(?:un\s+|una\s+)?(argomento|spazio|pagina|progetto|idea(?:\s+reel)?|reel|nota)\s*(.*)/i)){
+    const w=m[1].toLowerCase();return create(/argomento|spazio|pagina|progetto/.test(w)?'topic':/idea|reel/.test(w)?'reel':'note',m[2]);
+  }
+  if(/^(zoom in|zoom avanti|ingrandisci|avvicina|più grande)/.test(l))return zoomBy(1.6);
+  if(/^(zoom out|zoom indietro|rimpicciolisci|allontana|più piccolo)/.test(l)){if(mode!=='wall')enterWall('all');else zoomBy(1/1.6);return}
+  if(/^(mostra tutto|schermo grande|vista completa|tutto)$/.test(l))return enterWall('all');
+  if(/^(slide|torna alle slide|vista normale|esci dallo schermo grande)/.test(l))return exitWall();
+  if(m=s.match(/^(?:apri|vai a|vai su|mostrami)\s+(.+)/i)){const q=m[1].toLowerCase().replace(/^(il|la|lo|l')\s*/,'');const k=T.findIndex(t=>t.t.toLowerCase().includes(q)||q.includes(t.t.toLowerCase()));if(k>=0){goTo(k);say(T[k].t,false);return}}
+  if(m=s.match(/^(?:cambia(?:\s+il\s+nome)?\s+in|rinomina(?:lo|la)?\s+in|chiamalo|chiamala|scrivi)\s+(.+)/i))return rename(m[1]);
+  if(m=s.match(/^(?:aggiungi)\s*(.*)/i))return add(m[1]);
+  if(/^(fatto|segna(lo|la)? (come )?fatto|completato)/.test(l))return done();
+  if(/^(elimina|cancella|togli)/.test(l))return del();
+  if(/^(tastiera|scrivo io)/.test(l))return openKb(selItem()?'rename':'add');
+  if(/^(chiudi|annulla|basta)/.test(l)){closeKb();sel=null;render();return}
+  if(/^(avanti|prossim|destra|dopo|next)/.test(l)){go(1);return}
+  if(/^(indietro|precedente|sinistra|prima)/.test(l)){go(-1);return}
+  const ti=T.findIndex(p=>l.includes(p.t.toLowerCase())||l===p.id);
+  if(ti>=0){goTo(ti);say(T[ti].t,false);return}
+  const p=T[curTopic()],ii=p.items.findIndex(it=>l.includes(it.t.toLowerCase()));
+  if(ii>=0){sel={ti:curTopic(),i:ii};render();say('Selezionato '+p.items[ii].t,false);return}
+  say('Non ho capito. Prova: crea progetto…, apri Trading oro, mostra tutto, ingrandisci, avanti');
+}
+
+// ---------- puntatore unico: dita e mani ----------
+let press=null,swallow=0;
+function hit(x,y){const e=document.elementFromPoint(x,y);return e&&e.closest('[data-act],#dots button')}
+function pDown(x,y){
+  const el=hit(x,y);press={x0:x,y0:y,el,moved:false,drag:null,swipe:false};
+  press.cam0=[cam.x,cam.y];
+  if(mode==='wall')return;
+  if(el&&el.dataset.act==='drag'){const ti=+el.closest('.topic').dataset.ti;press.drag={ti,o0:[...(T[ti].off||[0,0])]}}
+}
+function pMove(x,y,touch){
+  if(!press)return;const dx=x-press.x0,dy=y-press.y0;
+  if(Math.hypot(dx,dy)>12)press.moved=true;
+  if(mode==='wall'){if(press.moved){cam.x=camT.x=press.cam0[0]-dx/cam.z;cam.y=camT.y=press.cam0[1]-dy/cam.z}return}
+  if(press.drag){T[press.drag.ti].off=[press.drag.o0[0]+dx,press.drag.o0[1]+dy]}
+  else if(touch&&press.moved&&(press.swipe||Math.abs(dx)>Math.abs(dy)*1.3)){press.swipe=true;dragIdx=-dx/innerWidth}
+}
+function pUp(x,y){
+  if(!press)return;const p=press;press=null;
+  if(p.drag){save();return}
+  if(p.swipe){const dx=x-p.x0;view+=dragIdx;dragIdx=0;if(Math.abs(dx)>50)go(dx<0?1:-1);return}
+  if(p.moved)return;
+  if(mode==='wall'&&cam.z<0.55){const e=document.elementFromPoint(x,y),tp=e&&e.closest('.topic');if(tp){fitPanel(+tp.dataset.ti);swallow=performance.now()+450}return}
+  const el=p.el;if(!el)return;swallow=performance.now()+450;
+  if(el.dataset.t!=null)return goTo(+el.dataset.t);
+  const a=el.dataset.act,ti=el.closest('.topic')?+el.closest('.topic').dataset.ti:null;
+  if(a==='item')selectItem(ti,+el.dataset.i);
+  else if(a==='chip')chip(el.dataset.c);
+  else if(a==='link')link(ti,el.dataset.c);
+  else if(a==='key')key(el.dataset.k);
+}
+document.addEventListener('click',e=>{if(performance.now()<swallow&&!e.target.closest('[data-act],#dots')){e.preventDefault();e.stopPropagation()}},true);
+const ptrs=new Map();let pinch=null,ignoreTouch=false;
+function startPinch(a,b){press=null;dragIdx=0;if(mode!=='wall')enterWall();Object.assign(cam,camT);
+  const m=[(a.x+b.x)/2,(a.y+b.y)/2];pinch={d0:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y)),z0:cam.z,w:toWall(m[0],m[1])}}
+function movePinch(a,b){const m=[(a.x+b.x)/2,(a.y+b.y)/2],z=clampZ(pinch.z0*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d0);
+  cam.z=camT.z=z;cam.x=camT.x=pinch.w[0]-(m[0]-innerWidth/2)/z;cam.y=camT.y=pinch.w[1]-(m[1]-midY())/z}
+document.addEventListener('pointerdown',e=>{if(e.target.closest('#bar,#start,#zoomc'))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];startPinch(a,b);ignoreTouch=true}else if(ptrs.size===1&&!ignoreTouch)pDown(e.clientX,e.clientY)});
+document.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];movePinch(a,b)}else if(!ignoreTouch)pMove(e.clientX,e.clientY,true)});
+const pEnd=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;
+  if(ignoreTouch){if(!ptrs.size)ignoreTouch=false;return}pUp(e.clientX,e.clientY)};
+document.addEventListener('pointerup',pEnd);document.addEventListener('pointercancel',pEnd);
+addEventListener('wheel',e=>{e.preventDefault();if(mode!=='wall')enterWall();zoomAt(e.clientX,e.clientY,cam.z*Math.exp(-e.deltaY*0.0015))},{passive:false});
+$('#zin').onclick=()=>zoomBy(1.5);$('#zout').onclick=()=>{if(mode!=='wall')enterWall('all');else zoomBy(1/1.5)};
+$('#zall').onclick=()=>enterWall('all');$('#zslide').onclick=exitWall;
+document.addEventListener('keydown',e=>{if(e.target.id==='cmd')return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1)});
+
+// ---------- fotocamera + mani (MediaPipe) ----------
+const video=$('#cam');let facing='user',stream=null,hands=null,lastVT=-1;
+async function startCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;video.hidden=false;video.classList.toggle('mirror',facing==='user');
+  await video.play();$('#room').style.display='none';
+}
+async function startHands(){
+  $('#heard').textContent='Carico il riconoscimento delle mani…';
+  const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {FilesetResolver,HandLandmarker}=await import(V+'/vision_bundle.mjs');
+  const fs=await FilesetResolver.forVisionTasks(V+'/wasm');
+  hands=await HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+  $('#heard').textContent='Mani pronte: pizzica per toccare';
+}
+const cur=$('#cursor');let hpinch=false,holdOff=0,cx=0,cy=0,pinched=false,trail=[],lastSwipe=0;
+function toScreen(lx,ly){
+  const W=innerWidth,H=innerHeight,vw=video.videoWidth,vh=video.videoHeight,sc=Math.max(W/vw,H/vh);
+  let x=(W-vw*sc)/2+lx*vw*sc,y=(H-vh*sc)/2+ly*vh*sc;if(facing==='user')x=W-x;return[x,y];
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function track(){
+  if(!hands||video.readyState<2||video.currentTime===lastVT)return;
+  lastVT=video.currentTime;
+  const r=hands.detectForVideo(video,performance.now()),hs=r.landmarks||[],h=hs[0];
+  if(hs.length===2){const P=hs.map(k=>{const [x,y]=toScreen((k[4].x+k[8].x)/2,(k[4].y+k[8].y)/2);return{x,y,pr:dist(k[4],k[8])/dist(k[0],k[9])}});
+    if(P[0].pr<0.38&&P[1].pr<0.38){if(!hpinch){hpinch=true;pinched=false;cur.classList.remove('pinch');startPinch(P[0],P[1])}else movePinch(P[0],P[1]);cur.style.display='none';return}}
+  if(hpinch){hpinch=false;pinch=null;holdOff=performance.now()+500}
+  if(!h){cur.style.display='none';if(pinched){pinched=false;pUp(cx,cy)}trail=[];return}
+  const size=dist(h[0],h[9]),[x,y]=toScreen((h[4].x+h[8].x)/2,(h[4].y+h[8].y)/2);
+  cx+=(x-cx)*0.5;cy+=(y-cy)*0.5;
+  cur.style.display='block';cur.style.left=cx+'px';cur.style.top=cy+'px';
+  const pr=dist(h[4],h[8])/size;
+  if(!pinched&&pr<0.33&&performance.now()>holdOff){pinched=true;cur.classList.add('pinch');pDown(cx,cy)}
+  else if(pinched&&pr>0.5){pinched=false;cur.classList.remove('pinch');pUp(cx,cy)}
+  else if(pinched)pMove(cx,cy,false);
+  const open=[[8,6],[12,10],[16,14],[20,18]].every(([t,p])=>dist(h[t],h[0])>dist(h[p],h[0])*1.15)&&pr>0.6;
+  const now=performance.now(),[wx]=toScreen(h[0].x,h[0].y);
+  if(open){trail.push([now,wx]);trail=trail.filter(t=>now-t[0]<280);
+    if(trail.length>3&&now-lastSwipe>900){const dx=wx-trail[0][1];
+      if(Math.abs(dx)>innerWidth*0.28){lastSwipe=now;trail=[];go(dx<0?1:-1);say(T[active()].t,false)}}}
+  else trail=[];
+}
+
+// ---------- giroscopio ----------
+async function startGyro(){
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')throw 0}}
+  catch(e){say('Il telefono non dà il permesso per il movimento');return}
+  gyroBase=null;
+  addEventListener('deviceorientation',e=>{if(e.alpha==null)return;if(gyroBase==null)gyroBase=e.alpha;let d=-(e.alpha-gyroBase);d=((d+180)%360+360)%360-180;gyroYaw=d});
+  say('Gira il telefono: gli argomenti sono intorno a te');
+}
+
+// ---------- microfono ----------
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,listening=false;
+function setMic(on){listening=on;$('#mic').classList.toggle('on',on);$('#mic').textContent=on?'Ascolto':'Parla';$('#coreTxt').textContent=on?'Ti ascolto':'Claude'}
+function toggleMic(){
+  if(!SR){say('Questo browser non sente la voce: scrivi il comando qui sotto');$('#cmd').focus();return}
+  if(listening){setMic(false);rec&&rec.stop();return}
+  rec=new SR();rec.lang='it-IT';rec.continuous=true;rec.interimResults=true;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];$('#heard').textContent=r[0].transcript;if(r.isFinal)command(r[0].transcript)}};
+  rec.onerror=e=>{if(e.error==='not-allowed'){setMic(false);say('Microfono non permesso: scrivi il comando')}};
+  rec.onend=()=>{if(listening)try{rec.start()}catch(e){}};
+  try{rec.start();setMic(true)}catch(e){say('Non riesco ad accendere il microfono')}
+}
+
+// ---------- barra ----------
+$('#mic').onclick=toggleMic;
+$('#cmd').addEventListener('keydown',e=>{if(e.key==='Enter'){command(e.target.value);e.target.value='';e.target.blur()}});
+$('#more').onclick=()=>{$('#extra').hidden=!$('#extra').hidden};
+$('#flip').onclick=async()=>{facing=facing==='user'?'environment':'user';try{await startCam();say(facing==='user'?'Fotocamera frontale':'Fotocamera posteriore: guardi verso fuori',false)}catch(e){say('Fotocamera non disponibile')}};
+$('#gyro').onclick=startGyro;
+$('#kbBtn').onclick=()=>openKb(selItem()?'rename':'add');
+$('#reset').onclick=()=>{T=clone(DEF);sel=null;target=view=0;save();render();say('Pannelli ripristinati',false)};
+
+async function begin(withCam){
+  {const k=$('#ckey').value.trim();if(k&&!BRAIN){ckey=k;client=null;try{localStorage.setItem(KEYK,k)}catch(e){}$('#forget').hidden=false;$('#ckey').value=''}}
+  if(BRAIN){const v=$('#code').value.trim();if(v){code=v;try{localStorage.setItem(CODEKEY,v)}catch(e){}}
+    if(code){try{const r=await api('/api/stato');if(Array.isArray(r.stato)&&r.stato.length){T=r.stato;migrate();render()}else save()}
+      catch(e){if(e.status===401){$('#why').textContent='Codice di accesso sbagliato.';code='';try{localStorage.removeItem(CODEKEY)}catch(_){}return}}}}
+  $('#start').style.display='none';
+  say((BRAIN&&code)||ckey?'Ciao Erick, sono collegato. Cosa facciamo?':'Ciao Erick, sono qui. Cosa facciamo?');
+  const touchMsg='Modalità dita: tocca per scegliere, scorri per cambiare argomento';
+  if(withCam){
+    try{await startCam()}catch(e){$('#heard').textContent=touchMsg;return}
+    try{await startHands()}catch(e){$('#heard').textContent='Mani non disponibili qui: usa le dita'}
+  }else $('#heard').textContent=touchMsg;
+}
+const online=location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
+$('#ckey').hidden=!online||!!ckey;$('#forget').hidden=!ckey;
+fetch('/api/ping').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.ok&&j.cervello){BRAIN=true;$('#code').hidden=!!code;$('#ckey').hidden=true}}).catch(()=>{});
+$('#forget').onclick=()=>{ckey='';client=null;try{localStorage.removeItem(KEYK)}catch(e){}$('#forget').hidden=true;say('Ho tolto la chiave di Claude da questo telefono',false)};
+$('#go').onclick=()=>begin(true);
+$('#touch').onclick=()=>begin(false);
+if(!window.isSecureContext||!navigator.mediaDevices)$('#why').textContent='Qui la fotocamera potrebbe non essere disponibile: serve un indirizzo https.';
+
+function loop(){try{track()}catch(e){}frame();tick();wave();requestAnimationFrame(loop)}
+render();loop();
+}
+</script>
+</body>
+</html>
